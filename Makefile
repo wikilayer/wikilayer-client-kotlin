@@ -12,7 +12,7 @@ comments:
 	commentcensor .
 
 lint: comments
-	./gradlew ktlintCheck detekt
+	./gradlew ktlintCheck detektMain detektTest
 
 test-build:
 	./gradlew compileDebugUnitTestKotlin

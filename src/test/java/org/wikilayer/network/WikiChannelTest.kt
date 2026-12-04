@@ -122,8 +122,7 @@ class WikiChannelTest {
                     WikiChannel(
                         hosts = hosts,
                         client = client,
-                        firstRetryMillis = FIRST_RETRY,
-                        longestRetryMillis = LONGEST_RETRY,
+                        redial = Redial(FIRST_RETRY, LONGEST_RETRY),
                     )
 
                 assertNotNull(withTimeoutOrNull(DIAL_AGAIN_MILLIS) { channel.changes(1).first() })

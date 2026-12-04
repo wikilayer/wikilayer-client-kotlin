@@ -7,7 +7,7 @@ plugins {
     id("com.android.library") version "9.5.2"
     id("com.vanniktech.maven.publish") version "0.37.0"
     id("org.jlleitschuh.gradle.ktlint") version "14.2.0"
-    id("io.gitlab.arturbosch.detekt") version "1.23.8"
+    id("dev.detekt") version "2.0.0-alpha.7"
     id("org.jetbrains.dokka") version "2.3.0"
 }
 
@@ -114,6 +114,6 @@ ktlint {
 }
 
 detekt {
+    config.setFrom("$rootDir/config/detekt/detekt.yml")
     buildUponDefaultConfig = true
-    allRules = false
 }

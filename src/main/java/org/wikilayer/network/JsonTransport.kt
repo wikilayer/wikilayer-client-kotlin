@@ -1,7 +1,7 @@
 package org.wikilayer.network
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -10,6 +10,7 @@ import java.io.IOException
 internal class JsonTransport(
     private val client: OkHttpClient,
     private val mapper: ObjectMapper,
+    private val io: CoroutineDispatcher,
 ) {
     suspend fun <T> value(
         type: Class<T>,
@@ -24,7 +25,7 @@ internal class JsonTransport(
     }
 
     suspend fun data(request: Request): ByteArray =
-        withContext(Dispatchers.IO) {
+        withContext(io) {
             client.newCall(request).execute().use { answer ->
                 if (answer.code !in SUCCESS) throw WikiApiError.Status(answer.code)
                 answer.body.bytes()

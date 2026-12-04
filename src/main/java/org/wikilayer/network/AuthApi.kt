@@ -2,6 +2,8 @@ package org.wikilayer.network
 
 import android.net.Uri
 import com.fasterxml.jackson.databind.ObjectMapper
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -17,6 +19,7 @@ class AuthApi internal constructor(
     client: OkHttpClient,
     private val mapper: ObjectMapper,
     private val clientTheServerRegistered: OAuthClient,
+    io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     constructor(
         clientTheServerRegistered: OAuthClient,
@@ -30,7 +33,7 @@ class AuthApi internal constructor(
         clientTheServerRegistered: OAuthClient,
     ) : this(WikiHostPool(baseUrl), client, mapper, clientTheServerRegistered)
 
-    private val transport = JsonTransport(client, mapper)
+    private val transport = JsonTransport(client, mapper, io)
 
     /** Exchanges a native provider token once on the selected host. */
     suspend fun signIn(

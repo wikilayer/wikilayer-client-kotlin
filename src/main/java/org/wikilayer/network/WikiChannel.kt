@@ -1,5 +1,6 @@
 package org.wikilayer.network
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -23,14 +24,21 @@ fun interface Signing {
     fun credentialNow(): Credential?
 }
 
+internal class Redial(
+    val firstMillis: Long,
+    private val longestMillis: Long,
+) {
+    fun doubledUpToLongest(waitedMillis: Long): Long = min(waitedMillis * 2, longestMillis)
+}
+
 /** A reconnecting server-sent-event channel for wiki change signals. */
 class WikiChannel internal constructor(
     private val hosts: WikiHostPool,
     client: OkHttpClient,
     private val reader: Signing = Signing { null },
-    private val firstRetryMillis: Long = FIRST_RETRY_MILLIS,
-    private val longestRetryMillis: Long = LONGEST_RETRY_MILLIS,
+    private val redial: Redial = Redial(FIRST_RETRY_MILLIS, LONGEST_RETRY_MILLIS),
     private val onFailure: (Long, Throwable) -> Unit = { _, _ -> },
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     constructor(
         hosts: WikiHostPool = WikiHostConfiguration.bundled.pool(),
@@ -38,7 +46,7 @@ class WikiChannel internal constructor(
         firstRetryMillis: Long = FIRST_RETRY_MILLIS,
         longestRetryMillis: Long = LONGEST_RETRY_MILLIS,
         onFailure: (Long, Throwable) -> Unit = { _, _ -> },
-    ) : this(hosts, ClientDefaults.http(), reader, firstRetryMillis, longestRetryMillis, onFailure)
+    ) : this(hosts, ClientDefaults.http(), reader, Redial(firstRetryMillis, longestRetryMillis), onFailure)
 
     internal constructor(
         baseUrl: String,
@@ -47,7 +55,7 @@ class WikiChannel internal constructor(
         firstRetryMillis: Long = FIRST_RETRY_MILLIS,
         longestRetryMillis: Long = LONGEST_RETRY_MILLIS,
         onFailure: (Long, Throwable) -> Unit = { _, _ -> },
-    ) : this(WikiHostPool(baseUrl), client, reader, firstRetryMillis, longestRetryMillis, onFailure)
+    ) : this(WikiHostPool(baseUrl), client, reader, Redial(firstRetryMillis, longestRetryMillis), onFailure)
 
     private val listeningWithoutGivingUpOnAQuietConnection =
         client
@@ -58,13 +66,13 @@ class WikiChannel internal constructor(
     /** Returns a flow that emits when the wiki may have new synchronized data. */
     fun changes(inWiki: Long): Flow<Unit> =
         flow {
-            var retry = firstRetryMillis
+            var retry = redial.firstMillis
             while (true) {
                 try {
                     onAvailableHost(hosts) { host ->
                         listen(host, inWiki) { emit(Unit) }
                     }
-                    retry = firstRetryMillis
+                    retry = redial.firstMillis
                 } catch (networkGone: IOException) {
                     dropped(inWiki, networkGone)
                 } catch (clientAlreadyClosed: IllegalStateException) {
@@ -73,9 +81,9 @@ class WikiChannel internal constructor(
                     dropped(inWiki, redirectThatIsNoAddress)
                 }
                 delay(retry)
-                retry = min(retry * 2, longestRetryMillis)
+                retry = redial.doubledUpToLongest(retry)
             }
-        }.flowOn(Dispatchers.IO)
+        }.flowOn(io)
 
     private suspend fun dropped(
         wikiId: Long,

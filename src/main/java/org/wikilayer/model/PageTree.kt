@@ -145,7 +145,7 @@ fun List<PageBranch>.ancestors(of: Long): List<Long> =
             deeper.isNotEmpty() || branch.children.any { it.id == of } -> listOf(branch.id) + deeper
             else -> null
         }
-    } ?: emptyList()
+    }.orEmpty()
 
 private fun List<PageBranch>.rows(
     expanded: Set<Long>,

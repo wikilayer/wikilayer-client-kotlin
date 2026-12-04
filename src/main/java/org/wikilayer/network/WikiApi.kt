@@ -2,6 +2,8 @@ package org.wikilayer.network
 
 import android.net.Uri
 import com.fasterxml.jackson.databind.ObjectMapper
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.wikilayer.network.model.Credential
@@ -37,6 +39,7 @@ class WikiApi internal constructor(
     mapper: ObjectMapper,
     private val syncPageSize: Int = 500,
     private val directoryPageSize: Int = 50,
+    io: CoroutineDispatcher = Dispatchers.IO,
 ) : WikiSyncing,
     MyWikisReading {
     constructor(
@@ -55,7 +58,7 @@ class WikiApi internal constructor(
 
     val site: String get() = hosts.candidates().first()
 
-    private val transport = JsonTransport(client, mapper)
+    private val transport = JsonTransport(client, mapper, io)
 
     /** Fetches one page of changes after a cursor with an explicit page size. */
     override suspend fun sync(

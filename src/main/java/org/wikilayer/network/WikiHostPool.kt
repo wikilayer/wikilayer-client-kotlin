@@ -56,6 +56,9 @@ class WikiHostPool(
         didSelect(host)
     }
 
+    @Synchronized
+    internal fun selectedHost(): String = selected
+
     fun shouldFailover(afterHttpStatus: Int): Boolean = afterHttpStatus in failoverHttpStatuses
 
     private companion object {
@@ -63,7 +66,6 @@ class WikiHostPool(
     }
 }
 
-@Suppress("ThrowsCount")
 internal suspend fun <T> onAvailableHost(
     pool: WikiHostPool,
     operation: suspend (String) -> T,
@@ -72,46 +74,42 @@ internal suspend fun <T> onAvailableHost(
     for (host in pool.candidates()) {
         try {
             return operation(host).also { pool.select(host) }
-        } catch (status: WikiApiError.Status) {
-            if (!pool.shouldFailover(status.code)) throw status
-            failures += WikiHostFailure(host, WikiHostFailure.Reason.Http(status.code))
-        } catch (api: WikiApiError) {
-            throw api
-        } catch (network: IOException) {
-            if (network.saysTheCallerStopped()) throw network
-            failures +=
-                WikiHostFailure(
-                    host,
-                    WikiHostFailure.Reason.Network(network.kind()),
-                )
+        } catch (error: IOException) {
+            failures += pool.failoverFailure(host, error) ?: throw error
         }
     }
     throw WikiApiError.Unreachable(failures)
 }
 
-@Suppress("ThrowsCount")
 internal suspend fun <T> onSelectedHost(
     pool: WikiHostPool,
     operation: suspend (String) -> T,
 ): T {
-    val host = pool.candidates().firstOrNull() ?: throw WikiApiError.Unreachable(emptyList())
+    val host = pool.selectedHost()
     return try {
         operation(host)
-    } catch (api: WikiApiError) {
-        throw api
-    } catch (network: IOException) {
-        if (network.saysTheCallerStopped()) throw network
-        throw WikiApiError.Unreachable(
-            listOf(
-                WikiHostFailure(
-                    host,
-                    WikiHostFailure.Reason.Network(network.kind()),
-                ),
-            ),
-            network,
-        )
+    } catch (error: IOException) {
+        val failure = error.networkFailureOf(host) ?: throw error
+        throw WikiApiError.Unreachable(listOf(failure), error)
     }
 }
+
+private fun WikiHostPool.failoverFailure(
+    host: String,
+    error: IOException,
+): WikiHostFailure? =
+    if (error is WikiApiError.Status) {
+        WikiHostFailure(host, WikiHostFailure.Reason.Http(error.code)).takeIf { shouldFailover(error.code) }
+    } else {
+        error.networkFailureOf(host)
+    }
+
+private fun IOException.networkFailureOf(host: String): WikiHostFailure? =
+    if (this is WikiApiError || saysTheCallerStopped()) {
+        null
+    } else {
+        WikiHostFailure(host, WikiHostFailure.Reason.Network(kind()))
+    }
 
 internal fun IOException.saysTheCallerStopped(): Boolean = message == "Canceled"
 
