@@ -6,7 +6,7 @@ import com.vanniktech.maven.publish.SourcesJar
 plugins {
     id("com.android.library") version "9.5.3"
     id("com.vanniktech.maven.publish") version "0.37.0"
-    id("org.jlleitschuh.gradle.ktlint") version "14.2.0"
+    id("org.jlleitschuh.gradle.ktlint") version "15.0.1"
     id("dev.detekt") version "2.0.0-alpha.8"
     id("org.jetbrains.dokka") version "2.3.0"
 }
@@ -107,7 +107,7 @@ dependencies {
 }
 
 ktlint {
-    version.set("1.7.1")
+    version.set("2.0.0")
     android.set(true)
     outputToConsole.set(true)
     ignoreFailures.set(false)
